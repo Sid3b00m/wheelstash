@@ -309,6 +309,14 @@ app.get("/api/scan/ai/status", asyncHandler(async (_req, res) => {
   res.json(await aiLib.aiStatus());
 }));
 
+app.post("/api/scan/ai/warmup", asyncHandler(async (_req, res) => {
+  res.json(await aiLib.warmup());
+}));
+
+app.post("/api/scan/ai/restart", asyncHandler(async (_req, res) => {
+  res.json(await aiLib.restartAi());
+}));
+
 app.post("/api/scan/ai", asyncHandler(async (req, res) => {
   const body = req.body || {};
   const userId = body.userId ?? body.user_id ?? req.query.userId ?? req.query.user_id;

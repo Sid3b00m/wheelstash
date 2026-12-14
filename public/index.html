@@ -235,9 +235,15 @@
         <img id="scanSnap" class="hidden" alt="Captured card" />
       </div>
       <p class="hint scan-status-line"><span id="scanSpinner" class="spinner hidden" aria-hidden="true"></span><span id="scanStatus">Starting camera…</span></p>
+      <div id="scanAiNotice" class="scan-ai-notice hidden" role="alert"></div>
+      <div id="scanAiActions" class="scan-ai-actions hidden">
+        <button type="button" class="btn primary" id="scanAiRetryBtn">Try again</button>
+        <button type="button" class="btn" id="scanAiRestartBtn">Restart AI</button>
+      </div>
       <div id="scanResults" class="scan-results hidden"></div>
       <div class="modal-actions scan-controls">
         <button type="button" class="btn primary hidden" id="scanAiBtn">Identify with AI</button>
+        <button type="button" class="btn ghost hidden" id="scanAiRestartInlineBtn">Restart AI</button>
         <button type="button" class="btn" id="scanFrameBtn">Scan barcode / text</button>
         <label class="btn ghost scan-file-btn">Take a photo<input id="scanFile" type="file" accept="image/*" capture="environment" hidden /></label>
         <button type="button" class="btn ghost" id="scanCloseBtn">Close</button>

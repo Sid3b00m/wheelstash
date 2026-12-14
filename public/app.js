@@ -17,7 +17,12 @@ async function api(url, options = {}) {
     ...options,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) {
+    const err = new Error(data.error || res.statusText);
+    err.status = res.status;
+    err.code = data.code || "";
+    throw err;
+  }
   return data;
 }
 
@@ -659,6 +664,8 @@ const scanState = {
   busy: false,
   photoUrl: "",
   ai: null,
+  progressTimer: null,
+  lastAiImage: "",
 };
 
 function setScanBusy(on) {
@@ -677,6 +684,8 @@ async function refreshAiStatus() {
   }
   const btn = document.getElementById("scanAiBtn");
   if (btn) btn.classList.toggle("hidden", !scanState.ai.enabled);
+  const restart = document.getElementById("scanAiRestartInlineBtn");
+  if (restart) restart.classList.toggle("hidden", !scanState.ai.enabled);
   return scanState.ai;
 }
 
@@ -940,10 +949,58 @@ function aiBannerHtml(ai) {
   return `<div><strong>AI suggestion</strong> (${pct}% sure, ${(ai.latencyMs / 1000).toFixed(1)}s): ${escapeHtml(read || "nothing readable")}. Check every field before saving.</div>`;
 }
 
+function hideAiNotice() {
+  document.getElementById("scanAiNotice")?.classList.add("hidden");
+  document.getElementById("scanAiActions")?.classList.add("hidden");
+}
+
+function showAiNotice(message) {
+  const box = document.getElementById("scanAiNotice");
+  const actions = document.getElementById("scanAiActions");
+  if (box) {
+    box.textContent = message;
+    box.classList.remove("hidden");
+  }
+  if (actions) actions.classList.remove("hidden");
+  setScanStatus(message);
+}
+
+function stopAiProgress() {
+  if (scanState.progressTimer) {
+    clearInterval(scanState.progressTimer);
+    scanState.progressTimer = null;
+  }
+}
+
+function startAiProgress(fallback) {
+  stopAiProgress();
+  const started = Date.now();
+  const tick = async () => {
+    const secs = Math.max(0, Math.round((Date.now() - started) / 1000));
+    let text = fallback;
+    try {
+      const st = await api("/api/scan/ai/status");
+      scanState.ai = st;
+      if (st.phase === "warming") text = "Waking up the AI model (first scan can take about a minute)…";
+      else if (st.phase === "analyzing") text = "Analyzing photo…";
+      else if (st.phase === "restarting") text = "Restarting the AI model…";
+      else if (st.message && ["warming", "analyzing", "restarting"].includes(st.phase)) text = st.message;
+    } catch (_) { /* keep the fallback text */ }
+    setScanStatus(`${text} ${secs}s`);
+  };
+  tick();
+  scanState.progressTimer = setInterval(tick, 1000);
+}
+
+function warmAiModel() {
+  api("/api/scan/ai/warmup", { method: "POST", body: "{}" }).catch(() => {});
+}
+
 async function identifyWithAi(source, { fromLive = false } = {}) {
   if (scanState.busy) return;
   scanState.busy = true;
   setScanBusy(true);
+  hideAiNotice();
   const results = document.getElementById("scanResults");
   results.classList.add("hidden");
   results.innerHTML = "";
@@ -954,14 +1011,17 @@ async function identifyWithAi(source, { fromLive = false } = {}) {
       return;
     }
     const dataUrl = canvasToDataUrl(canvas);
+    scanState.lastAiImage = dataUrl;
     const snap = document.getElementById("scanSnap");
     snap.src = dataUrl;
     snap.classList.remove("hidden");
     document.getElementById("scanVideo").classList.add("hidden");
     if (fromLive) stopScanCamera();
-    setScanStatus("Asking the AI box what car this is… (first run can take up to a minute)");
+    const loaded = Boolean(scanState.ai && scanState.ai.loaded);
+    startAiProgress(loaded ? "Analyzing photo…" : "Waking up the AI model (first scan can take about a minute)…");
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 100000);
+    const limitMs = loaded ? 100000 : 165000;
+    const timer = setTimeout(() => ctrl.abort(), limitMs);
     let result;
     try {
       result = await api("/api/scan/ai", {
@@ -970,22 +1030,54 @@ async function identifyWithAi(source, { fromLive = false } = {}) {
         signal: ctrl.signal,
       });
     } catch (err) {
-      const msg = err.name === "AbortError" ? "The AI box took too long." : err.message;
-      setScanStatus(`AI identify failed: ${msg} Tap “Scan barcode / text” to use the on-phone scanner, or type the car number.`);
+      stopAiProgress();
+      const timedOut = err.name === "AbortError" || err.code === "AI_UNREACHABLE" || err.status === 503;
+      const msg = err.name === "AbortError"
+        ? "The AI took too long and the scan was stopped. The model may still be waking up."
+        : (err.message || "The AI identify failed.");
+      const extra = timedOut
+        ? " Nothing was saved. Try again, restart the AI, or use Scan barcode / text, or type the car number."
+        : " Nothing was saved. Try again, or use Scan barcode / text, or type the car number.";
+      showAiNotice(`AI identify failed: ${msg}${extra}`);
       return;
     } finally {
       clearTimeout(timer);
+      stopAiProgress();
     }
     const ai = result.ai || {};
+    hideAiNotice();
     setScanStatus(`AI: ${ai.name || "unknown car"} (${Math.round((ai.confidence || 0) * 100)}% sure). Opening the form…`);
     renderScanResults(result, dataUrl);
     closeScanModal();
     prefillFromLookup(result, { imageUrl: dataUrl, extraBanner: aiBannerHtml(ai) });
   } catch (err) {
-    setScanStatus(err.message);
+    showAiNotice(err.message || "The AI identify failed.");
   } finally {
     scanState.busy = false;
     setScanBusy(false);
+    stopAiProgress();
+  }
+}
+
+async function restartAiFromUi() {
+  if (scanState.busy) return;
+  scanState.busy = true;
+  setScanBusy(true);
+  hideAiNotice();
+  startAiProgress("Restarting the AI model…");
+  try {
+    const st = await api("/api/scan/ai/restart", { method: "POST", body: "{}" });
+    scanState.ai = st;
+    stopAiProgress();
+    if (st.loaded) setScanStatus("AI model is ready. You can identify a photo again.");
+    else showAiNotice("Restart finished, but the AI model is not loaded yet. Try Restart AI again, or use Scan barcode / text.");
+  } catch (err) {
+    stopAiProgress();
+    showAiNotice(`Restart AI failed: ${err.message || "unknown error"}. Use Scan barcode / text, or type the car number.`);
+  } finally {
+    scanState.busy = false;
+    setScanBusy(false);
+    stopAiProgress();
   }
 }
 
@@ -1047,7 +1139,8 @@ async function startScanCamera() {
 async function openScanModal() {
   document.getElementById("scanModal").showModal();
   setScanStatus("Starting camera…");
-  refreshAiStatus();
+  hideAiNotice();
+  refreshAiStatus().then((ai) => { if (ai && ai.enabled) warmAiModel(); });
   ensureScanLibs().catch(() => { /* loaded again on demand */ });
   await startScanCamera();
 }
@@ -1070,7 +1163,24 @@ document.getElementById("scanFrameBtn").addEventListener("click", () => {
 });
 document.getElementById("scanAiBtn").addEventListener("click", () => {
   const { source, live } = currentScanSource();
-  identifyWithAi(source, { fromLive: live }).catch((err) => setScanStatus(err.message));
+  identifyWithAi(source, { fromLive: live }).catch((err) => showAiNotice(err.message));
+});
+document.getElementById("scanAiRestartBtn")?.addEventListener("click", () => {
+  restartAiFromUi().catch((err) => showAiNotice(err.message));
+});
+document.getElementById("scanAiRestartInlineBtn")?.addEventListener("click", () => {
+  restartAiFromUi().catch((err) => showAiNotice(err.message));
+});
+document.getElementById("scanAiRetryBtn")?.addEventListener("click", () => {
+  const snap = document.getElementById("scanSnap");
+  if (scanState.lastAiImage && snap) {
+    snap.src = scanState.lastAiImage;
+    snap.classList.remove("hidden");
+    identifyWithAi(snap).catch((err) => showAiNotice(err.message));
+    return;
+  }
+  const { source, live } = currentScanSource();
+  identifyWithAi(source, { fromLive: live }).catch((err) => showAiNotice(err.message));
 });
 document.getElementById("scanFile").addEventListener("change", async (event) => {
   const file = event.target.files && event.target.files[0];
@@ -1090,6 +1200,7 @@ document.getElementById("scanFile").addEventListener("change", async (event) => 
     const modal = document.getElementById("scanModal");
     if (!modal.open) modal.showModal();
     const ai = scanState.ai || await refreshAiStatus();
+    if (ai.enabled) warmAiModel();
     if (ai.enabled && ai.reachable) await identifyWithAi(img);
     else await processScanSource(img);
     URL.revokeObjectURL(url);
