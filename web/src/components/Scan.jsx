@@ -314,31 +314,20 @@ function ScanSheet() {
         {!live && snap ? <img src={snap} alt="Captured photo" /> : null}
         {!live && !snap ? <p class="muted" style="padding:16px;text-align:center">Camera is off. Take or choose a photo below.</p> : null}
         {live ? <div class={`scan-guide${loose ? " loose" : ""}`} aria-hidden="true" /> : null}
-      </div>
-      {live ? (
-        <div class="cam-ctl">
-          {cams.length > 1 ? (
-            <label class="cam-pick"><span>Lens</span>
+        {live ? (
+          <div class="cam-ctl">
+            {cams.length > 1 ? (
               <select value={camId} onChange={(e) => switchCamera(e.currentTarget.value)} aria-label="Camera lens">
                 {cams.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
-            </label>
-          ) : null}
-          {zoom ? (
-            <div class="cam-zoom">
-              <span>Lens / zoom {Number(zoom.value).toFixed(1)}×</span>
-              <div class="chips">
-                {[0.5, 1, 2, 3, 5, 10].filter((v) => v >= zoom.min - 0.01 && v <= zoom.max + 0.01).map((v) => (
-                  <button type="button" key={v} class={`chip${Math.abs(zoom.value - v) < 0.15 ? " on" : ""}`} onClick={() => pickZoom(v)}>{v}×</button>
-                ))}
-              </div>
-              <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onInput={onZoom} aria-label="Zoom" />
-            </div>
-          ) : null}
-          <button type="button" class="btn ghost sm" onClick={onRefocus}>Refocus</button>
-          <p class="hint" style="margin:0">{cams.length > 1 ? `${cams.length} cameras found.` : "This browser exposes one camera; use the zoom buttons to switch lenses."}</p>
-        </div>
-      ) : null}
+            ) : null}
+            {zoom ? [0.5, 1, 2, 3, 5, 10].filter((v) => v >= zoom.min - 0.01 && v <= zoom.max + 0.01).map((v) => (
+              <button type="button" key={v} class={`zbtn${Math.abs(zoom.value - v) < 0.15 ? " on" : ""}`} onClick={() => pickZoom(v)} aria-label={`Zoom ${v}x`}>{v}×</button>
+            )) : null}
+            <button type="button" class="zbtn" onClick={onRefocus} aria-label="Refocus">Focus</button>
+          </div>
+        ) : null}
+      </div>
       {photos.length ? (
         <div class="tray" aria-label="Photos of this car">
           {photos.map((u, i) => (

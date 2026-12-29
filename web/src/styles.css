@@ -251,7 +251,9 @@ main { flex: 1; padding: 12px 12px calc(var(--tabbar-h) + var(--safe-b) + 150px)
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
 .scan-guide.loose { inset: 22% 6%; border-radius: 28px; }
 
-.cam-ctl { display: grid; gap: 8px; margin: 8px 0; }
-.cam-ctl label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
-.cam-ctl select { min-height: 48px; font-size: 16px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
-.cam-ctl input[type=range] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.scan-stage { aspect-ratio: auto; height: min(62dvh, 125vw); min-height: 300px; }
+.scan-stage video { object-fit: cover; }
+.cam-ctl { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 10px; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.cam-ctl select { min-height: 44px; max-width: 46%; font-size: 16px; padding: 0 10px; border-radius: 22px; border: 0; background: rgba(0,0,0,.55); color: #fff; }
+.zbtn { min-width: 48px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: rgba(0,0,0,.55); color: #fff; font: inherit; font-weight: 600; }
+.zbtn.on { background: var(--accent); color: var(--accent-ink); }
