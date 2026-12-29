@@ -11,6 +11,7 @@ RUN npm install --omit=dev
 
 COPY server.js ./
 COPY lib ./lib
+COPY tools ./tools
 COPY seed ./seed
 COPY public ./public
 COPY storage/.gitkeep ./storage/.gitkeep

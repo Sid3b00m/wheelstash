@@ -13,6 +13,7 @@ const scanLib = require("./lib/scan");
 const aiLib = require("./lib/ai");
 const photos = require("./lib/photos");
 const seriesLib = require("./lib/series");
+const catalogLib = require("./lib/catalog");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -301,8 +302,20 @@ app.post("/api/scan/lookup", asyncHandler((req, res) => {
     rarityItems: rarity.items || [],
     ownedCars: owned,
     upcMaps: dbLib.listUpcMaps(db),
+    catalog: catalogLib.loadCatalog(DATA_DIR),
   });
   res.json(result);
+}));
+
+app.get("/api/catalog/status", asyncHandler((_req, res) => {
+  res.json(catalogLib.catalogStatus(DATA_DIR));
+}));
+
+app.post("/api/catalog/refresh", asyncHandler(async (_req, res) => {
+  const st = catalogLib.catalogStatus(DATA_DIR);
+  if (st.running) return res.status(202).json(st);
+  catalogLib.refreshCatalog(DATA_DIR, { log: (m) => console.log(`catalog: ${m}`) }).catch((e) => console.error("Catalog refresh failed:", e.message));
+  res.status(202).json({ ...catalogLib.catalogStatus(DATA_DIR), running: true });
 }));
 
 app.get("/api/scan/ai/status", asyncHandler(async (_req, res) => {
@@ -337,6 +350,7 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
     upcMaps: dbLib.listUpcMaps(db),
     ownedNameHint: r.name,
     ownedNameYear: r.year,
+    catalog: catalogLib.loadCatalog(DATA_DIR),
   });
   // Keep rarity matches only when they agree with what the AI read; otherwise prefill straight from the AI.
   const best = lookup.candidates[0];
@@ -469,7 +483,19 @@ app.use((err, _req, res, _next) => {
   res.status(status).json({ error: err.message || "Server error.", ...(err.code ? { code: err.code } : {}) });
 });
 
+function startCatalogRefresh() {
+  if (String(process.env.CATALOG_REFRESH_ENABLED || "true").toLowerCase() === "false") return;
+  const cronExpr = process.env.CATALOG_REFRESH_CRON || "30 4 * * 0";
+  const opts = SCHEDULE.tz ? { timezone: SCHEDULE.tz } : {};
+  if (cron.validate(cronExpr)) {
+    // weekly check; only actually re-imports when older than CATALOG_STALE_DAYS (default 30)
+    cron.schedule(cronExpr, () => { catalogLib.ensureFresh(DATA_DIR); }, opts);
+  }
+  setTimeout(() => { catalogLib.ensureFresh(DATA_DIR); }, 15000);
+}
+
 function startScheduler() {
+  startCatalogRefresh();
   if (!SCHEDULE.enabled) {
     console.log("Weekly auto-refresh is disabled (REFRESH_ENABLED=false).");
     return;
