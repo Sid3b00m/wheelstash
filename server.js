@@ -26,7 +26,7 @@ rarityLib.loadRarity(DATA_DIR, SEED_PATH);
 
 const app = express();
 app.disable("x-powered-by");
-app.use(express.json({ limit: "6mb" }));
+app.use(express.json({ limit: "24mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/uploads", express.static(UPLOAD_DIR, { fallthrough: false, index: false }));
 
@@ -321,7 +321,7 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
   const body = req.body || {};
   const userId = body.userId ?? body.user_id ?? req.query.userId ?? req.query.user_id;
   const resolvedUserId = userId == null || userId === "" ? null : dbLib.requireUserId(db, userId);
-  const ai = await aiLib.identifyCar(body.image ?? body.dataUrl ?? "");
+  const ai = await aiLib.identifyCar(body.images ?? body.image ?? body.dataUrl ?? "");
   const r = ai.result;
   const rarity = rarityLib.loadRarity(DATA_DIR, SEED_PATH);
   const owned = resolvedUserId ? rarityLib.attachMatches(dbLib.listCars(db, resolvedUserId), rarity) : [];
@@ -340,7 +340,14 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
   });
   // Keep rarity matches only when they agree with what the AI read; otherwise prefill straight from the AI.
   const best = lookup.candidates[0];
-  const strong = best && best.score >= 0.86;
+  const norm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9/]/g, "");
+  const conflicts = best && (
+    (r.toyNumber && best.toyNumber && norm(r.toyNumber) !== norm(best.toyNumber)) ||
+    (r.collectorNumber && best.collectorNumber && norm(r.collectorNumber) !== norm(best.collectorNumber)) ||
+    (r.year && best.year && Number(r.year) !== Number(best.year))
+  );
+  // A database match only overrides the AI when it does not contradict the printed numbers/year the AI read.
+  const strong = Boolean(best && best.score >= 0.86 && !conflicts);
   const aiBadges = r.treasureHunt ? [r.treasureHunt] : [];
   const prefill = strong
     ? {
@@ -362,7 +369,7 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
   res.json({
     ...lookup,
     prefill,
-    ai: { model: ai.model, latencyMs: ai.latencyMs, ...r },
+    ai: { model: ai.model, latencyMs: ai.latencyMs, photos: ai.images || 1, lowConfidence: r.confidence < 0.6, dbConfirmed: Boolean(strong), ...r },
   });
 }));
 

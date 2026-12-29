@@ -666,7 +666,64 @@ const scanState = {
   ai: null,
   progressTimer: null,
   lastAiImage: "",
+  photos: [],
+  lastAiImages: [],
 };
+
+const MAX_SCAN_PHOTOS = 4;
+
+function renderScanTray() {
+  const tray = document.getElementById("scanTray");
+  const n = scanState.photos.length;
+  if (tray) {
+    tray.innerHTML = scanState.photos.map((u, i) =>
+      `<span class="scan-thumb"><img src="${u}" alt="Photo ${i + 1}" /><button type="button" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button></span>`).join("");
+    tray.classList.toggle("hidden", !n);
+  }
+  const btn = document.getElementById("scanAiBtn");
+  if (btn) btn.textContent = n > 1 ? `Identify with AI (${n} photos)` : "Identify with AI";
+}
+
+function addScanPhoto(dataUrl, { showSnap = true } = {}) {
+  if (scanState.photos.length >= MAX_SCAN_PHOTOS) {
+    setScanStatus(`Up to ${MAX_SCAN_PHOTOS} photos per car. Remove one to add another.`);
+    return false;
+  }
+  scanState.photos.push(dataUrl);
+  renderScanTray();
+  if (showSnap) {
+    const snap = document.getElementById("scanSnap");
+    snap.src = dataUrl;
+    snap.classList.remove("hidden");
+    document.getElementById("scanVideo").classList.add("hidden");
+    stopScanCamera();
+  }
+  const n = scanState.photos.length;
+  setScanStatus(`${n} photo${n === 1 ? "" : "s"} ready. Add more (front and back help), or tap Identify with AI.`);
+  return true;
+}
+
+function clearScanPhotos() {
+  scanState.photos = [];
+  renderScanTray();
+}
+
+async function fileToScanDataUrl(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error("Could not open that photo."));
+    });
+    const canvas = drawToCanvas(img, 1280);
+    if (!canvas) throw new Error("Could not read that photo.");
+    return canvasToDataUrl(canvas);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function setScanBusy(on) {
   document.getElementById("scanSpinner")?.classList.toggle("hidden", !on);
@@ -684,6 +741,7 @@ async function refreshAiStatus() {
   }
   const btn = document.getElementById("scanAiBtn");
   if (btn) btn.classList.toggle("hidden", !scanState.ai.enabled);
+  document.getElementById("scanAddShotBtn")?.classList.toggle("hidden", !scanState.ai.enabled);
   const restart = document.getElementById("scanAiRestartInlineBtn");
   if (restart) restart.classList.toggle("hidden", !scanState.ai.enabled);
   return scanState.ai;
@@ -946,7 +1004,10 @@ function aiBannerHtml(ai) {
   if (!ai) return "";
   const pct = Math.round((ai.confidence || 0) * 100);
   const read = [ai.name, ai.year, ai.color, ai.series, ai.toyNumber, ai.collectorNumber].filter(Boolean).join(" · ");
-  return `<div><strong>AI suggestion</strong> (${pct}% sure, ${(ai.latencyMs / 1000).toFixed(1)}s): ${escapeHtml(read || "nothing readable")}. Check every field before saving.</div>`;
+  const photos = ai.photos > 1 ? `, ${ai.photos} photos` : "";
+  const warn = ai.lowConfidence ? ` <strong>Low confidence:</strong> try a clearer photo or add the back of the card.` : "";
+  const confirmed = ai.dbConfirmed ? ` Matched in the rarity list by toy/collector number.` : "";
+  return `<div><strong>AI suggestion</strong> (${pct}% sure${photos}, ${(ai.latencyMs / 1000).toFixed(1)}s): ${escapeHtml(read || "nothing readable")}.${confirmed}${warn} Check every field before saving.</div>`;
 }
 
 function hideAiNotice() {
@@ -1005,15 +1066,20 @@ async function identifyWithAi(source, { fromLive = false } = {}) {
   results.classList.add("hidden");
   results.innerHTML = "";
   try {
-    const canvas = drawToCanvas(source, 1024);
-    if (!canvas) {
+    const images = [...scanState.photos];
+    if (source) {
+      const canvas = drawToCanvas(source, 1280);
+      if (canvas && (fromLive || !images.length)) images.push(canvasToDataUrl(canvas));
+    }
+    if (!images.length) {
       setScanStatus("Could not read that image. Try another photo.");
       return;
     }
-    const dataUrl = canvasToDataUrl(canvas);
+    const dataUrl = images[0];
     scanState.lastAiImage = dataUrl;
+    scanState.lastAiImages = images;
     const snap = document.getElementById("scanSnap");
-    snap.src = dataUrl;
+    snap.src = images[images.length - 1];
     snap.classList.remove("hidden");
     document.getElementById("scanVideo").classList.add("hidden");
     if (fromLive) stopScanCamera();
@@ -1026,7 +1092,7 @@ async function identifyWithAi(source, { fromLive = false } = {}) {
     try {
       result = await api("/api/scan/ai", {
         method: "POST",
-        body: JSON.stringify({ image: dataUrl, userId: state.currentUserId }),
+        body: JSON.stringify({ images, userId: state.currentUserId }),
         signal: ctrl.signal,
       });
     } catch (err) {
@@ -1048,6 +1114,7 @@ async function identifyWithAi(source, { fromLive = false } = {}) {
     hideAiNotice();
     setScanStatus(`AI: ${ai.name || "unknown car"} (${Math.round((ai.confidence || 0) * 100)}% sure). Opening the form…`);
     renderScanResults(result, dataUrl);
+    clearScanPhotos();
     closeScanModal();
     prefillFromLookup(result, { imageUrl: dataUrl, extraBanner: aiBannerHtml(ai) });
   } catch (err) {
@@ -1137,6 +1204,7 @@ async function startScanCamera() {
 }
 
 async function openScanModal() {
+  clearScanPhotos();
   document.getElementById("scanModal").showModal();
   setScanStatus("Starting camera…");
   hideAiNotice();
@@ -1163,7 +1231,38 @@ document.getElementById("scanFrameBtn").addEventListener("click", () => {
 });
 document.getElementById("scanAiBtn").addEventListener("click", () => {
   const { source, live } = currentScanSource();
-  identifyWithAi(source, { fromLive: live }).catch((err) => showAiNotice(err.message));
+  identifyWithAi(live || !scanState.photos.length ? source : null, { fromLive: live }).catch((err) => showAiNotice(err.message));
+});
+document.getElementById("scanAddShotBtn")?.addEventListener("click", () => {
+  const { source, live } = currentScanSource();
+  if (!live) return;
+  const canvas = drawToCanvas(source, 1280);
+  if (canvas) addScanPhoto(canvasToDataUrl(canvas), { showSnap: false });
+});
+document.getElementById("scanTray")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-i]");
+  if (!btn) return;
+  scanState.photos.splice(Number(btn.dataset.i), 1);
+  renderScanTray();
+  const last = scanState.photos[scanState.photos.length - 1];
+  const snap = document.getElementById("scanSnap");
+  if (last) snap.src = last;
+});
+document.getElementById("scanFiles")?.addEventListener("change", async (event) => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = "";
+  if (!files.length) return;
+  try {
+    const modal = document.getElementById("scanModal");
+    if (!modal.open) modal.showModal();
+    for (const file of files) {
+      if (!addScanPhoto(await fileToScanDataUrl(file))) break;
+    }
+    const ai = scanState.ai || await refreshAiStatus();
+    if (ai && ai.enabled) warmAiModel();
+  } catch (err) {
+    setScanStatus(err.message);
+  }
 });
 document.getElementById("scanAiRestartBtn")?.addEventListener("click", () => {
   restartAiFromUi().catch((err) => showAiNotice(err.message));
@@ -1173,10 +1272,14 @@ document.getElementById("scanAiRestartInlineBtn")?.addEventListener("click", () 
 });
 document.getElementById("scanAiRetryBtn")?.addEventListener("click", () => {
   const snap = document.getElementById("scanSnap");
-  if (scanState.lastAiImage && snap) {
-    snap.src = scanState.lastAiImage;
+  if (!scanState.photos.length && scanState.lastAiImages.length) {
+    scanState.photos = [...scanState.lastAiImages];
+    renderScanTray();
+  }
+  if (scanState.photos.length && snap) {
+    snap.src = scanState.photos[scanState.photos.length - 1];
     snap.classList.remove("hidden");
-    identifyWithAi(snap).catch((err) => showAiNotice(err.message));
+    identifyWithAi(null).catch((err) => showAiNotice(err.message));
     return;
   }
   const { source, live } = currentScanSource();
@@ -1187,23 +1290,11 @@ document.getElementById("scanFile").addEventListener("change", async (event) => 
   event.target.value = "";
   if (!file) return;
   try {
-    const url = URL.createObjectURL(file);
-    const img = document.getElementById("scanSnap");
-    img.src = url;
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = () => reject(new Error("Could not open that photo."));
-    });
-    img.classList.remove("hidden");
-    document.getElementById("scanVideo").classList.add("hidden");
-    stopScanCamera();
     const modal = document.getElementById("scanModal");
     if (!modal.open) modal.showModal();
+    addScanPhoto(await fileToScanDataUrl(file));
     const ai = scanState.ai || await refreshAiStatus();
-    if (ai.enabled) warmAiModel();
-    if (ai.enabled && ai.reachable) await identifyWithAi(img);
-    else await processScanSource(img);
-    URL.revokeObjectURL(url);
+    if (ai && ai.enabled) warmAiModel();
   } catch (err) {
     setScanStatus(err.message);
   }

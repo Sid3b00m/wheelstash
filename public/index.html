@@ -228,12 +228,13 @@
   <dialog id="scanModal" class="modal scan-modal">
     <div class="scan-body">
       <h2>Scan a car</h2>
-      <p class="hint">Point the camera at the card (front or back) and tap <strong>Identify with AI</strong>, or use the barcode / text scan. Nothing is saved until you confirm in the form.</p>
+      <p class="hint">Point the camera at the card (front or back) and tap <strong>Identify with AI</strong>, or use the barcode / text scan. You can add up to 4 photos of the same car (for example front and back) and the AI reads them together. Nothing is saved until you confirm in the form.</p>
       <div class="scan-preview">
         <video id="scanVideo" autoplay muted playsinline></video>
         <canvas id="scanCanvas" class="hidden"></canvas>
         <img id="scanSnap" class="hidden" alt="Captured card" />
       </div>
+      <div id="scanTray" class="scan-tray hidden" aria-label="Photos of this car"></div>
       <p class="hint scan-status-line"><span id="scanSpinner" class="spinner hidden" aria-hidden="true"></span><span id="scanStatus">Starting camera…</span></p>
       <div id="scanAiNotice" class="scan-ai-notice hidden" role="alert"></div>
       <div id="scanAiActions" class="scan-ai-actions hidden">
@@ -245,7 +246,9 @@
         <button type="button" class="btn primary hidden" id="scanAiBtn">Identify with AI</button>
         <button type="button" class="btn ghost hidden" id="scanAiRestartInlineBtn">Restart AI</button>
         <button type="button" class="btn" id="scanFrameBtn">Scan barcode / text</button>
+        <button type="button" class="btn ghost hidden" id="scanAddShotBtn">Add this shot</button>
         <label class="btn ghost scan-file-btn">Take a photo<input id="scanFile" type="file" accept="image/*" capture="environment" hidden /></label>
+        <label class="btn ghost scan-file-btn">Choose photos<input id="scanFiles" type="file" accept="image/*" multiple hidden /></label>
         <button type="button" class="btn ghost" id="scanCloseBtn">Close</button>
       </div>
     </div>
