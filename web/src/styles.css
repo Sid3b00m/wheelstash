@@ -260,3 +260,7 @@ main { flex: 1; padding: 12px 12px calc(var(--tabbar-h) + var(--safe-b) + 150px)
 .hit-go { color: var(--accent); font-weight: 600; font-size: .85rem; }
 .toast.ok { font-weight: 600; font-size: 1rem; background: var(--ok); color: #04210f; border-color: var(--ok); }
 .seen { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.hit.release { flex-direction: row; align-items: center; gap: 12px; }
+.release img, .release .nophoto { width: 104px; height: 78px; flex: none; object-fit: contain; border-radius: 8px; background: var(--surface-2); }
+.release .nophoto { display: grid; place-items: center; font-size: .75rem; }
+.release .info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

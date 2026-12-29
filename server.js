@@ -14,6 +14,7 @@ const aiLib = require("./lib/ai");
 const photos = require("./lib/photos");
 const seriesLib = require("./lib/series");
 const catalogLib = require("./lib/catalog");
+const releasesLib = require("./lib/releases");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -305,6 +306,10 @@ app.post("/api/scan/lookup", asyncHandler((req, res) => {
     catalog: catalogLib.loadCatalog(DATA_DIR),
   });
   res.json(result);
+}));
+
+app.get("/api/releases", asyncHandler(async (req, res) => {
+  res.json({ releases: await releasesLib.getReleases(DATA_DIR, req.query.casting) });
 }));
 
 app.get("/api/catalog/status", asyncHandler((_req, res) => {

@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { api } from "../api.js";
 import { Sheet, Thumb } from "../ui.jsx";
 import { carSheet, conditions, currentUserId, loadCars, loadHunt, toast, askConfirm } from "../state.js";
@@ -21,7 +21,7 @@ function CarForm({ car, options }) {
     name: car?.name || "", series: car?.series || "", year: car?.year || "", color: car?.color || "",
     condition: car?.condition || "", quantity: car?.quantity || 1, storageLocation: car?.storageLocation || "",
     toyNumber: car?.toyNumber || "", collectorNumber: car?.collectorNumber || "", upc: car?.upc || "",
-    casting: car?.casting || "", notes: car?.notes || "",
+    casting: car?.casting || "", notes: car?.notes || "", rarity: car?.rarity || "",
   });
   const [imageUrl, setImageUrl] = useState(existing.startsWith("http") || existing.startsWith("/") ? existing : "");
   const [pending, setPending] = useState(options.pendingPhoto || car?.pendingPhoto || "");
@@ -32,6 +32,20 @@ function CarForm({ car, options }) {
   const set = (k) => (e) => { setDirty(true); setF((p) => ({ ...p, [k]: e.currentTarget.value })); };
   const close = () => { carSheet.value = null; };
   const preview = pending || imageUrl;
+
+  // Flag a Treasure Hunt from the toy number, however the car was added.
+  useEffect(() => {
+    const toy = f.toyNumber.trim().toUpperCase();
+    const casting = f.casting || f.name;
+    if (f.rarity || toy.length < 5 || !casting) return;
+    const t = setTimeout(() => {
+      api(`/api/releases?casting=${encodeURIComponent(casting)}`).then((r) => {
+        const hit = (r.releases || []).find((x) => x.toyNumber === toy && x.rarity);
+        if (hit) setF((p) => (p.rarity ? p : { ...p, rarity: hit.rarity }));
+      }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
+  }, [f.toyNumber, f.casting, f.name]);
 
   async function pickFile(e) {
     const file = e.currentTarget.files && e.currentTarget.files[0];
@@ -86,6 +100,14 @@ function CarForm({ car, options }) {
         </div>
         <Field label="Color"><input maxLength={80} value={f.color} onInput={set("color")} /></Field>
         <Field label="Toy number"><input maxLength={40} placeholder="e.g. JJM15" autoCapitalize="characters" autoCorrect="off" spellCheck={false} value={f.toyNumber} onInput={set("toyNumber")} /></Field>
+        {f.rarity ? <p class="alert span" role="status"><strong>Rare find:</strong> {f.rarity === "STH" ? "Super Treasure Hunt" : "Treasure Hunt"}</p> : null}
+        <Field label="Rarity" cls="span">
+          <select value={f.rarity} onChange={set("rarity")}>
+            <option value="">Regular</option>
+            <option value="TH">Treasure Hunt</option>
+            <option value="STH">Super Treasure Hunt</option>
+          </select>
+        </Field>
         <div class="span photo-row">
           <Thumb url={preview} name={f.name || "car"} lg />
           <div class="photo-actions">

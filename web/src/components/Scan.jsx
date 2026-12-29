@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { Sheet, Badges } from "../ui.jsx";
 import { scanOpen, currentUserId, openCarSheet, toast } from "../state.js";
 import { badgeLabel } from "../util.js";
+import { Releases } from "./Releases.jsx";
 import { ensureScanLibs, drawToCanvas, canvasToDataUrl, fileToScanDataUrl, detectBarcodes, recognizeText, openCamera, listCameras, tuneTrack, setZoom, refocus, getSavedCamera, saveCamera } from "../scanlib.js";
 
 const MAX_PHOTOS = 4;
@@ -51,7 +52,7 @@ export function prefillFromLookup(result, { candidate, imageUrl = "", asNew = fa
   }
   openCarSheet({
     name: base.name || "", series: base.series || "", year: base.year || "", color: base.color || "",
-    toyNumber: base.toyNumber || "", collectorNumber: base.collectorNumber || "",
+    rarity: base.rarity || "", toyNumber: base.toyNumber || "", collectorNumber: base.collectorNumber || "",
     upc: base.upc || result.query?.upc || "", casting: base.casting || "",
     imageUrl: imageUrl && !isData ? imageUrl : "", quantity: 1,
   }, { title: "Add car", banner: [extraBanner, candidateBanner({ ...result, alreadyOwned: [] }, base)].filter(Boolean).join(" "), pendingPhoto: isData ? imageUrl : "" });
@@ -301,7 +302,7 @@ function ScanSheet() {
     <Sheet title="Scan a car" onClose={close} full
       footer={result ? <>
         <button type="button" class="btn" onClick={() => { setResult(null); setPhotos([]); setSnap(""); }}>Scan again</button>
-        {loose && cands.length > 1 && !owned.length ? null : <button type="button" class="btn primary" onClick={() => (owned.length ? pick({}) : cands.length ? pick({ candidate: cands[0], asNew: true }) : pick({ asNew: true }))}>
+        {loose && cands.length && !owned.length ? null : <button type="button" class="btn primary" onClick={() => (owned.length ? pick({}) : cands.length ? pick({ candidate: cands[0], asNew: true }) : pick({ asNew: true }))}>
           {owned.length ? "Add one more" : cands.length ? `Add ${cands[0].name || "top match"}` : "Add this car"}
         </button>}
       </> : <>
@@ -351,9 +352,8 @@ function ScanSheet() {
 
       {result ? (
         <div class="form-grid" aria-label="Matches" ref={(el) => el && el.scrollIntoView({ block: "nearest" })}>
-          <p class="hint" style="margin:0"><strong>Identified.</strong> {cands.length > 1 ? "Pick the release that matches your car. " : "Tap the match to add it. "}Nothing is saved until you press Save on the next screen.</p>
+          <p class="hint" style="margin:0"><strong>Identified.</strong> {cands.length ? "Tap the release that matches your car. " : ""}Nothing is saved until you press Save on the next screen.</p>
           {result._ai && (result._ai.color || result._ai.series) ? <p class="seen"><strong>Your car (as seen):</strong> {[result._ai.color, result._ai.series].filter(Boolean).join(" · ")}</p> : null}
-          {cands.length > 1 ? <p class="hint" style="margin:0">The catalog has no photos or colors. Tell releases apart by <strong>series</strong> (printed on the card or in the car's graphics) and year; a <strong>(2nd Color)</strong> entry is the same car in a different color. If unsure, pick the closest and fix the color on the next screen.</p> : null}
           {owned.map((car) => (
             <button type="button" class="hit" key={`o${car.id}`} onClick={() => pick({})}>
               <strong>{car.name}</strong>
@@ -361,13 +361,7 @@ function ScanSheet() {
               <span class="muted">Review and confirm to add one more. Nothing is saved yet.</span>
             </button>
           ))}
-          {cands.map((c, i) => (
-            <button type="button" class="hit" key={`c${i}`} onClick={() => pick({ candidate: c, asNew: true })}>
-              <strong>{c.name || "Match"}{c.variant ? ` (${c.variant})` : ""}</strong>
-              <span class="muted">{[c.year, c.color, c.series, c.toyNumber].filter(Boolean).join(" · ")} <Badges list={c.rarityBadges} /></span>
-              <span class="hit-go">Tap to add →</span>
-            </button>
-          ))}
+          <Releases cands={cands} seen={result._ai} onPick={(c) => pick({ candidate: c, asNew: true })} />
           {loose && cands.length ? (
             <button type="button" class="hit" onClick={() => pick({ asNew: true })}>
               <strong>None of these: use what was read</strong>

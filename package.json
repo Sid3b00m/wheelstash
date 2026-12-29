@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node test/scan-parse.js && node test/series-and-cleanup.js && node test/catalog.js",
+    "test": "node test/scan-parse.js && node test/series-and-cleanup.js && node test/catalog.js && node test/releases.js",
     "catalog:import": "node tools/import-catalog.js"
   },
   "engines": {
