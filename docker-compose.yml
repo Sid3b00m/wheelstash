@@ -18,6 +18,8 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_VISION_MODEL: ${OLLAMA_VISION_MODEL:-qwen2.5vl:7b}
       AI_SCAN_ENABLED: ${AI_SCAN_ENABLED:-true}
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_API_KEY: ${AI_API_KEY:-}
       AI_SCAN_TIMEOUT_MS: ${AI_SCAN_TIMEOUT_MS:-90000}
       DEFAULT_USER_NAME: ${DEFAULT_USER_NAME:-Collector}
     restart: unless-stopped
