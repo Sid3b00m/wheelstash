@@ -37,6 +37,9 @@ export function Badges({ list, full }) {
 }
 
 // Bottom sheet on phones, centered modal on desktop. Escape / scrim tap / Back button close it.
+// Programmatic history.back() calls (from a closing sheet) must not close the sheet that opened next.
+let swallowPops = 0;
+
 export function Sheet({ title, onClose, children, footer, full, dirty }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
@@ -49,7 +52,7 @@ export function Sheet({ title, onClose, children, footer, full, dirty }) {
     // Android/browser Back closes the sheet instead of leaving the app
     history.pushState({ sheet: true }, "");
     let popped = false;
-    const pop = () => { popped = true; closeRef.current?.(); };
+    const pop = () => { if (swallowPops > 0) { swallowPops--; return; } popped = true; closeRef.current?.(); };
     window.addEventListener("popstate", pop);
     const first = ref.current?.querySelector("[data-autofocus]");
     if (first) first.focus();
@@ -57,7 +60,7 @@ export function Sheet({ title, onClose, children, footer, full, dirty }) {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", key);
       window.removeEventListener("popstate", pop);
-      if (!popped && history.state && history.state.sheet) history.back();
+      if (!popped && history.state && history.state.sheet) { swallowPops++; history.back(); }
       if (prev && prev.focus) prev.focus();
     };
   }, []);
