@@ -312,6 +312,13 @@ app.get("/api/releases", asyncHandler(async (req, res) => {
   res.json({ releases: await releasesLib.getReleases(DATA_DIR, req.query.casting) });
 }));
 
+app.post("/api/releases/photos", asyncHandler(async (req, res) => {
+  const items = Array.isArray(req.body.items) ? req.body.items.slice(0, 12) : [];
+  const photos = {};
+  for (const it of items) photos[String(it.key)] = await releasesLib.findPhoto(DATA_DIR, it).catch(() => "");
+  res.json({ photos });
+}));
+
 app.get("/api/catalog/status", asyncHandler((_req, res) => {
   res.json(catalogLib.catalogStatus(DATA_DIR));
 }));

@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { Thumb, Badges, Icon } from "../ui.jsx";
+import { Thumb, Badges, Icon, useWikiPhotos } from "../ui.jsx";
 import { rarity, openRaritySheet } from "../state.js";
 import { BADGE_LABELS } from "../util.js";
 
@@ -14,6 +14,7 @@ export function Rarity() {
     return [it.name, it.series, it.color, it.toyNumber, it.collectorNumber, it.notes, String(it.year || "")].join(" ").toLowerCase().includes(needle);
   });
   const src = r.source || {};
+  const photoOf = useWikiPhotos(items);
   return (
     <>
       <div class="page-head">
@@ -32,7 +33,7 @@ export function Rarity() {
       <div class="carlist cards">
         {items.map((it) => (
           <button type="button" class="car" key={it.id} onClick={() => openRaritySheet(it)} aria-label={`Edit ${it.name}`}>
-            <Thumb url={it.imageUrl} name={it.name} />
+            <Thumb url={photoOf(it)} name={it.name} />
             <span class="body">
               <span class="name">{it.name}</span>
               <span class="meta">{[it.year, it.color, it.toyNumber, it.series].filter(Boolean).join(" · ")}</span>

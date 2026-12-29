@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { dialog, toastMsg } from "./state.js";
+import { api } from "./api.js";
 import { badgeLabel, BADGE_SHORT } from "./util.js";
 
 const P = {
@@ -23,12 +24,33 @@ export function Icon({ name, size = 24 }) {
   );
 }
 
+// Wiki photos for list entries that have none of their own; looked up a few at a time.
+export function useWikiPhotos(items) {
+  const [photos, setPhotos] = useState({});
+  const sig = items.filter((i) => !i.imageUrl).map((i) => i.id).join(",");
+  useEffect(() => {
+    let live = true;
+    const todo = items.filter((i) => !i.imageUrl && photos[i.id] === undefined);
+    (async () => {
+      for (let n = 0; n < todo.length && live; n += 8) {
+        const chunk = todo.slice(n, n + 8);
+        try {
+          const r = await api("/api/releases/photos", { method: "POST", body: JSON.stringify({ items: chunk.map((i) => ({ key: i.id, name: i.name, year: i.year, color: i.color, toyNumber: i.toyNumber })) }) });
+          if (live) setPhotos((p) => ({ ...p, ...r.photos }));
+        } catch (_) { if (live) setPhotos((p) => ({ ...p, ...Object.fromEntries(chunk.map((i) => [i.id, ""])) })); }
+      }
+    })();
+    return () => { live = false; };
+  }, [sig]);
+  return (i) => i.imageUrl || photos[i.id] || "";
+}
+
 export function Thumb({ url, name, lg }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [url]);
   const cls = `thumb${lg ? " lg" : ""}`;
   if (!url || broken) return <div class={`${cls} thumb-ph`} aria-hidden="true">{(name || "?").slice(0, 2).toUpperCase()}</div>;
-  return <div class={cls}><img src={url} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /></div>;
+  return <div class={cls}><img referrerpolicy="no-referrer" src={url} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /></div>;
 }
 
 export function Badges({ list, full }) {

@@ -1,4 +1,4 @@
-import { Thumb, Badges } from "../ui.jsx";
+import { Thumb, Badges, useWikiPhotos } from "../ui.jsx";
 import { hunt, huntBusy, userQuery, refresh, toast } from "../state.js";
 import { api } from "../api.js";
 import { formatRefresh } from "../util.js";
@@ -15,6 +15,7 @@ export function Hunt() {
     finally { huntBusy.value = false; }
   }
   const s = h?.summary || {};
+  const photoOf = useWikiPhotos(h?.items || []);
   return (
     <>
       <div class="page-head">
@@ -26,7 +27,7 @@ export function Hunt() {
       <div class="hunt-grid">
         {(h?.items || []).map((item, i) => (
           <article class={`hunt-card${item.owned ? " owned" : ""}`} key={item.id || i}>
-            <Thumb url={item.imageUrl} name={item.name} lg />
+            <Thumb url={photoOf(item)} name={item.name} lg />
             <div>
               <Badges list={[item.category]} />{item.owned ? <span class="badge owned">Owned</span> : null}
               <h3>{item.name}</h3>
