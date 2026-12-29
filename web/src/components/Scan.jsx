@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { Sheet, Badges } from "../ui.jsx";
 import { scanOpen, currentUserId, openCarSheet, toast } from "../state.js";
 import { badgeLabel } from "../util.js";
-import { ensureScanLibs, drawToCanvas, canvasToDataUrl, fileToScanDataUrl, detectBarcodes, recognizeText, openCamera } from "../scanlib.js";
+import { ensureScanLibs, drawToCanvas, canvasToDataUrl, fileToScanDataUrl, detectBarcodes, recognizeText, openCamera, listCameras, tuneTrack, setZoom, getSavedCamera, saveCamera } from "../scanlib.js";
 
 const MAX_PHOTOS = 4;
 const LOOSE_STEPS = [
@@ -80,6 +80,9 @@ function ScanSheet() {
   const [ai, setAi] = useState({ enabled: false });
   const [result, setResult] = useState(null);
   const [snap, setSnap] = useState("");
+  const [cams, setCams] = useState([]);
+  const [camId, setCamId] = useState(getSavedCamera());
+  const [zoom, setZoomState] = useState(null);
   const [mode, setModeState] = useState(() => { try { return localStorage.getItem(MODE_KEY) === "card" ? "card" : "loose"; } catch (_) { return "loose"; } });
   const loose = mode === "loose";
   const setMode = (m) => { setModeState(m); try { localStorage.setItem(MODE_KEY, m); } catch (_) { /* private mode */ } setResult(null); setNotice(""); setStatus(m === "loose" ? looseHint(photosRef.current.length) : "Point at the card. Barcodes are read automatically; or add shots and tap Identify."); };
@@ -107,16 +110,30 @@ function ScanSheet() {
   }
   const warm = () => api("/api/scan/ai/warmup", { method: "POST", body: "{}" }).catch(() => {});
 
-  async function startCamera() {
+  async function switchCamera(id) {
+    setCamId(id); saveCamera(id);
+    stopCamera();
+    await startCamera(id);
+  }
+  async function onZoom(e) {
+    const v = Number(e.currentTarget.value);
+    setZoomState((z) => ({ ...z, value: v }));
+    await setZoom(streamRef.current, v);
+  }
+
+  async function startCamera(forceId) {
     setSnap(""); setResult(null);
     try {
-      const stream = await openCamera();
+      const wanted = typeof forceId === "string" ? forceId : camId;
+      const stream = await openCamera(wanted);
       streamRef.current = stream;
       const v = videoRef.current;
       if (!v) { stream.getTracks().forEach((t) => t.stop()); return; }
       v.srcObject = stream;
       try { await v.play(); } catch (_) { /* needs tap */ }
       setLive(true);
+      tuneTrack(stream).then((t) => setZoomState(t.zoom));
+      listCameras().then((list) => { setCams(list); const cur = stream.getVideoTracks()[0]?.getSettings().deviceId; if (cur && !wanted) setCamId(cur); });
       setStatus(loose ? looseHint(photosRef.current.length) : "Point at the card. Barcodes are read automatically; or add shots and tap Identify.");
       timerRef.current = setInterval(async () => {
         if (busyRef.current || !streamRef.current || !videoRef.current || modeRef.current === "loose") return;
@@ -292,6 +309,22 @@ function ScanSheet() {
         {!live && !snap ? <p class="muted" style="padding:16px;text-align:center">Camera is off. Take or choose a photo below.</p> : null}
         {live ? <div class={`scan-guide${loose ? " loose" : ""}`} aria-hidden="true" /> : null}
       </div>
+      {live && (cams.length > 1 || zoom) ? (
+        <div class="cam-ctl">
+          {cams.length > 1 ? (
+            <label class="cam-pick"><span>Lens</span>
+              <select value={camId} onChange={(e) => switchCamera(e.currentTarget.value)} aria-label="Camera lens">
+                {cams.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            </label>
+          ) : null}
+          {zoom ? (
+            <label class="cam-zoom"><span>Zoom {Number(zoom.value).toFixed(1)}×</span>
+              <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onInput={onZoom} aria-label="Zoom" />
+            </label>
+          ) : null}
+        </div>
+      ) : null}
       {photos.length ? (
         <div class="tray" aria-label="Photos of this car">
           {photos.map((u, i) => (

@@ -92,11 +92,43 @@ export async function recognizeText(canvas, onStatus) {
   return (data && data.text) || "";
 }
 
-export async function openCamera() {
+const CAM_KEY = "hw-scan-camera";
+export const getSavedCamera = () => { try { return localStorage.getItem(CAM_KEY) || ""; } catch (_) { return ""; } };
+export const saveCamera = (id) => { try { id ? localStorage.setItem(CAM_KEY, id) : localStorage.removeItem(CAM_KEY); } catch (_) { /* private mode */ } };
+
+// Back cameras only (labels are empty until permission is granted, so call this after openCamera).
+export async function listCameras() {
+  try {
+    const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+    const back = all.filter((d) => !/front|user|facetime/i.test(d.label));
+    return (back.length ? back : all).map((d, i) => ({ id: d.deviceId, label: (d.label || `Camera ${i + 1}`).replace(/^camera2?\s*/i, "Camera ").replace(/,?\s*facing (back|front)/i, "") }));
+  } catch (_) { return []; }
+}
+
+// Ask for continuous autofocus and report zoom range when the phone allows it.
+export async function tuneTrack(stream) {
+  const track = stream && stream.getVideoTracks()[0];
+  const out = { zoom: null };
+  if (!track || !track.getCapabilities) return out;
+  const caps = track.getCapabilities();
+  try {
+    if ((caps.focusMode || []).includes("continuous")) await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+  } catch (_) { /* not supported */ }
+  if (caps.zoom && caps.zoom.max > caps.zoom.min) out.zoom = { min: caps.zoom.min, max: caps.zoom.max, step: caps.zoom.step || 0.1, value: (track.getSettings().zoom || caps.zoom.min) };
+  return out;
+}
+export async function setZoom(stream, value) {
+  const track = stream && stream.getVideoTracks()[0];
+  if (track) try { await track.applyConstraints({ advanced: [{ zoom: value }] }); } catch (_) { /* ignore */ }
+}
+
+export async function openCamera(deviceId = "") {
   if (!window.isSecureContext) throw new Error("Camera access needs HTTPS. Use Take a photo instead.");
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera. Use Take a photo instead.");
+  const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
   const attempts = [
-    { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+    ...(deviceId ? [{ video: { deviceId: { exact: deviceId }, ...size }, audio: false }] : []),
+    { video: { facingMode: { ideal: "environment" }, ...size }, audio: false },
     { video: { facingMode: "environment" }, audio: false },
     { video: true, audio: false },
   ];

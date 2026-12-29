@@ -250,3 +250,8 @@ main { flex: 1; padding: 12px 12px calc(var(--tabbar-h) + var(--safe-b) + 150px)
 .seg button { min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-weight: 600; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
 .scan-guide.loose { inset: 22% 6%; border-radius: 28px; }
+
+.cam-ctl { display: grid; gap: 8px; margin: 8px 0; }
+.cam-ctl label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.cam-ctl select { min-height: 48px; font-size: 16px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
+.cam-ctl input[type=range] { width: 100%; min-height: 44px; accent-color: var(--accent); }
