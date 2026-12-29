@@ -259,3 +259,4 @@ main { flex: 1; padding: 12px 12px calc(var(--tabbar-h) + var(--safe-b) + 150px)
 .zbtn.on { background: var(--accent); color: var(--accent-ink); }
 .hit-go { color: var(--accent); font-weight: 600; font-size: .85rem; }
 .toast.ok { font-weight: 600; font-size: 1rem; background: var(--ok); color: #04210f; border-color: var(--ok); }
+.seen { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }

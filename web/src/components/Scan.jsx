@@ -301,9 +301,9 @@ function ScanSheet() {
     <Sheet title="Scan a car" onClose={close} full
       footer={result ? <>
         <button type="button" class="btn" onClick={() => { setResult(null); setPhotos([]); setSnap(""); }}>Scan again</button>
-        <button type="button" class="btn primary" onClick={() => (owned.length ? pick({}) : cands.length ? pick({ candidate: cands[0], asNew: true }) : pick({ asNew: true }))}>
+        {loose && cands.length > 1 && !owned.length ? null : <button type="button" class="btn primary" onClick={() => (owned.length ? pick({}) : cands.length ? pick({ candidate: cands[0], asNew: true }) : pick({ asNew: true }))}>
           {owned.length ? "Add one more" : cands.length ? `Add ${cands[0].name || "top match"}` : "Add this car"}
-        </button>
+        </button>}
       </> : <>
         {ai.enabled ? <button type="button" class="btn primary" disabled={busy || (!live && !photos.length)} onClick={identify}>
           {busy ? "Working…" : loose && photos.length === 1 ? "Identify (add the base for best results)" : photos.length > 1 ? `Identify (${photos.length} photos)` : "Identify with AI"}
@@ -351,7 +351,9 @@ function ScanSheet() {
 
       {result ? (
         <div class="form-grid" aria-label="Matches" ref={(el) => el && el.scrollIntoView({ block: "nearest" })}>
-          <p class="hint" style="margin:0"><strong>Identified.</strong> Tap the right match, or use the button below. Nothing is saved until you press Save on the next screen.</p>
+          <p class="hint" style="margin:0"><strong>Identified.</strong> {cands.length > 1 ? "Pick the release that matches your car. " : "Tap the match to add it. "}Nothing is saved until you press Save on the next screen.</p>
+          {result._ai && (result._ai.color || result._ai.series) ? <p class="seen"><strong>Your car (as seen):</strong> {[result._ai.color, result._ai.series].filter(Boolean).join(" · ")}</p> : null}
+          {cands.length > 1 ? <p class="hint" style="margin:0">The catalog has no photos or colors. Tell releases apart by <strong>series</strong> (printed on the card or in the car's graphics) and year; a <strong>(2nd Color)</strong> entry is the same car in a different color. If unsure, pick the closest and fix the color on the next screen.</p> : null}
           {owned.map((car) => (
             <button type="button" class="hit" key={`o${car.id}`} onClick={() => pick({})}>
               <strong>{car.name}</strong>
