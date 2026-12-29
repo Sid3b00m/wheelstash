@@ -6,6 +6,11 @@ import { badgeLabel } from "../util.js";
 import { ensureScanLibs, drawToCanvas, canvasToDataUrl, fileToScanDataUrl, detectBarcodes, recognizeText, openCamera } from "../scanlib.js";
 
 const MAX_PHOTOS = 4;
+const LOOSE_STEPS = [
+  { key: "top", label: "Top or side of the car" },
+  { key: "base", label: "Underside (flip it over: the base text is the key)" },
+];
+const MODE_KEY = "hw-scan-mode";
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function candidateBanner(result, picked) {
@@ -24,9 +29,10 @@ function aiBanner(ai) {
   const pct = Math.round((ai.confidence || 0) * 100);
   const read = [ai.name, ai.year, ai.color, ai.series, ai.toyNumber, ai.collectorNumber].filter(Boolean).join(" · ");
   const photos = ai.photos > 1 ? `, ${ai.photos} photos` : "";
-  const warn = ai.lowConfidence ? ` <strong>Low confidence:</strong> try a clearer photo or add the back of the card.` : "";
+  const warn = ai.lowConfidence ? (ai.mode === "loose" ? ` <strong>Low confidence:</strong> add a sharp photo of the underside (the base).` : ` <strong>Low confidence:</strong> try a clearer photo or add the back of the card.`) : "";
+  const loose = ai.mode === "loose" && ai.year ? ` Base copyright year ${esc(ai.year)} is the casting year, not the release year.` : "";
   const confirmed = ai.dbConfirmed ? " Matched in the catalog by toy/collector number." : "";
-  return `<div><strong>AI suggestion</strong> (${pct}% sure${photos}, ${((ai.latencyMs || 0) / 1000).toFixed(1)}s): ${esc(read || "nothing readable")}.${confirmed}${warn} Check every field before saving.</div>`;
+  return `<div><strong>AI suggestion</strong> (${pct}% sure${photos}, ${((ai.latencyMs || 0) / 1000).toFixed(1)}s): ${esc(read || "nothing readable")}.${confirmed}${loose}${warn} Check every field before saving.</div>`;
 }
 
 // Open the car form from a lookup result (same behavior as the classic UI).
@@ -74,8 +80,17 @@ function ScanSheet() {
   const [ai, setAi] = useState({ enabled: false });
   const [result, setResult] = useState(null);
   const [snap, setSnap] = useState("");
+  const [mode, setModeState] = useState(() => { try { return localStorage.getItem(MODE_KEY) === "card" ? "card" : "loose"; } catch (_) { return "loose"; } });
+  const loose = mode === "loose";
+  const setMode = (m) => { setModeState(m); try { localStorage.setItem(MODE_KEY, m); } catch (_) { /* private mode */ } setResult(null); setNotice(""); setStatus(m === "loose" ? looseHint(photosRef.current.length) : "Point at the card. Barcodes are read automatically; or add shots and tap Identify."); };
   const photosRef = useRef(photos); photosRef.current = photos;
+  const modeRef = useRef(mode); modeRef.current = mode;
 
+  function looseHint(n) {
+    if (n === 0) return "Loose car: take a shot of the top or side first.";
+    if (n === 1) return "Now flip it over and shoot the underside. The base text names the casting.";
+    return `${n} photos ready. Tap Identify, or add another angle.`;
+  }
   const close = () => { stopCamera(); stopProg(); scanOpen.value = false; };
   const setBusyBoth = (b) => { busyRef.current = b; setBusy(b); };
 
@@ -102,9 +117,9 @@ function ScanSheet() {
       v.srcObject = stream;
       try { await v.play(); } catch (_) { /* needs tap */ }
       setLive(true);
-      setStatus("Point at the card. Barcodes are read automatically; or add shots and tap Identify.");
+      setStatus(loose ? looseHint(photosRef.current.length) : "Point at the card. Barcodes are read automatically; or add shots and tap Identify.");
       timerRef.current = setInterval(async () => {
-        if (busyRef.current || !streamRef.current || !videoRef.current) return;
+        if (busyRef.current || !streamRef.current || !videoRef.current || modeRef.current === "loose") return;
         const c = drawToCanvas(videoRef.current);
         if (!c) return;
         try { if ((await detectBarcodes(c)).length) await processSource(videoRef.current, true); } catch (_) { /* keep previewing */ }
@@ -123,7 +138,7 @@ function ScanSheet() {
     if (photosRef.current.length >= MAX_PHOTOS) { setStatus(`Up to ${MAX_PHOTOS} photos per car. Remove one to add another.`); return false; }
     const next = [...photosRef.current, dataUrl];
     setPhotos(next); photosRef.current = next;
-    setStatus(`${next.length} photo${next.length === 1 ? "" : "s"} ready. Add more (front and back help), or tap Identify.`);
+    setStatus(modeRef.current === "loose" ? looseHint(next.length) : `${next.length} photo${next.length === 1 ? "" : "s"} ready. Add more (front and back help), or tap Identify.`);
     return true;
   }
   function addShot() {
@@ -212,7 +227,7 @@ function ScanSheet() {
       const timer = setTimeout(() => ctrl.abort(), loaded ? 100000 : 165000);
       let res;
       try {
-        res = await api("/api/scan/ai", { method: "POST", body: JSON.stringify({ images, userId: currentUserId.value }), signal: ctrl.signal });
+        res = await api("/api/scan/ai", { method: "POST", body: JSON.stringify({ images, mode: modeRef.current, userId: currentUserId.value }), signal: ctrl.signal });
       } catch (err) {
         stopProg();
         const msg = err.name === "AbortError" ? "The AI took too long and the scan was stopped. The model may still be waking up." : (err.message || "The AI identify failed.");
@@ -223,6 +238,12 @@ function ScanSheet() {
       const info = res.ai || {};
       setStatus(`AI: ${info.name || "unknown car"} (${Math.round((info.confidence || 0) * 100)}% sure).`);
       const img = images[0];
+      if (modeRef.current === "loose" && !(info.dbConfirmed && !(res.alreadyOwned || []).length) && (res.candidates || []).length) {
+        // Loose car: show the releases of that casting so the user picks the right one (nothing is auto-picked).
+        stopCamera(); setSnap(img); setResult({ ...res, _img: img, _ai: info });
+        setStatus(`Read "${info.name || "unknown"}"${info.toyNumber ? ` · ${info.toyNumber}` : ""}. Pick the release that matches your car.`);
+        return;
+      }
       close();
       prefillFromLookup(res, { imageUrl: img, extraBanner: aiBanner(info) });
     } catch (x) { setNotice(x.message || "The AI identify failed."); }
@@ -248,7 +269,7 @@ function ScanSheet() {
     img.src = snap || photosRef.current[photosRef.current.length - 1] || "";
   }
 
-  function pick(opts) { close(); prefillFromLookup(result, { imageUrl: result._img, ...opts }); }
+  function pick(opts) { close(); prefillFromLookup(result, { imageUrl: result._img, extraBanner: result._ai ? aiBanner(result._ai) : "", ...opts }); }
 
   const hasImage = Boolean(snap || photos.length);
   const owned = result?.alreadyOwned || [];
@@ -257,14 +278,19 @@ function ScanSheet() {
     <Sheet title="Scan a car" onClose={close} full
       footer={<>
         {ai.enabled ? <button type="button" class="btn primary" disabled={busy || (!live && !photos.length)} onClick={identify}>
-          {busy ? "Working…" : photos.length > 1 ? `Identify (${photos.length} photos)` : "Identify with AI"}
+          {busy ? "Working…" : loose && photos.length === 1 ? "Identify (add the base for best results)" : photos.length > 1 ? `Identify (${photos.length} photos)` : "Identify with AI"}
         </button> : <button type="button" class="btn primary" disabled={busy || !(live || hasImage)} onClick={scanFrame}>Read barcode / text</button>}
       </>}>
+      <div class="seg" role="tablist" aria-label="What are you scanning?">
+        <button type="button" role="tab" aria-selected={!loose} class={!loose ? "on" : ""} onClick={() => setMode("card")}>Card</button>
+        <button type="button" role="tab" aria-selected={loose} class={loose ? "on" : ""} onClick={() => setMode("loose")}>Loose car</button>
+      </div>
+      {loose ? <p class="hint" style="margin-top:0">Step {Math.min(photos.length + 1, LOOSE_STEPS.length)} of {LOOSE_STEPS.length}: {LOOSE_STEPS[Math.min(photos.length, LOOSE_STEPS.length - 1)].label}</p> : null}
       <div class="scan-stage">
         <video ref={videoRef} autoplay muted playsInline class={live ? "" : "hidden"} />
-        {!live && snap ? <img src={snap} alt="Captured card" /> : null}
+        {!live && snap ? <img src={snap} alt="Captured photo" /> : null}
         {!live && !snap ? <p class="muted" style="padding:16px;text-align:center">Camera is off. Take or choose a photo below.</p> : null}
-        {live ? <div class="scan-guide" aria-hidden="true" /> : null}
+        {live ? <div class={`scan-guide${loose ? " loose" : ""}`} aria-hidden="true" /> : null}
       </div>
       {photos.length ? (
         <div class="tray" aria-label="Photos of this car">
@@ -279,7 +305,7 @@ function ScanSheet() {
       <div class="form-grid" style="grid-template-columns:1fr 1fr">
         {live ? <button type="button" class="btn" onClick={addShot} disabled={busy || photos.length >= MAX_PHOTOS}>Add this shot</button> : <button type="button" class="btn" onClick={startCamera} disabled={busy}>Use camera</button>}
         <label class="btn">Take / choose<input type="file" accept="image/*" multiple hidden onChange={onFiles} /></label>
-        {ai.enabled ? <button type="button" class="btn ghost" onClick={scanFrame} disabled={busy || !(live || hasImage)} style="grid-column:1/-1">Read barcode / text instead</button> : null}
+        {ai.enabled && !loose ? <button type="button" class="btn ghost" onClick={scanFrame} disabled={busy || !(live || hasImage)} style="grid-column:1/-1">{loose ? "Read text from this photo instead" : "Read barcode / text instead"}</button> : null}
       </div>
 
       {result ? (
@@ -293,10 +319,16 @@ function ScanSheet() {
           ))}
           {cands.map((c, i) => (
             <button type="button" class="hit" key={`c${i}`} onClick={() => pick({ candidate: c, asNew: true })}>
-              <strong>{c.name || "Match"}</strong>
+              <strong>{c.name || "Match"}{c.variant ? ` (${c.variant})` : ""}</strong>
               <span class="muted">{[c.year, c.color, c.series, c.toyNumber].filter(Boolean).join(" · ")} <Badges list={c.rarityBadges} /></span>
             </button>
           ))}
+          {loose && cands.length ? (
+            <button type="button" class="hit" onClick={() => pick({ asNew: true })}>
+              <strong>None of these: use what was read</strong>
+              <span class="muted">Fills the form from the photo; set the year and color yourself.</span>
+            </button>
+          ) : null}
           {!owned.length && !cands.length ? (
             <button type="button" class="hit" onClick={() => pick({ asNew: true })}>
               <strong>Use what was read</strong>

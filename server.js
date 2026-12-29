@@ -334,12 +334,15 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
   const body = req.body || {};
   const userId = body.userId ?? body.user_id ?? req.query.userId ?? req.query.user_id;
   const resolvedUserId = userId == null || userId === "" ? null : dbLib.requireUserId(db, userId);
-  const ai = await aiLib.identifyCar(body.images ?? body.image ?? body.dataUrl ?? "");
+  const loose = body.mode === "loose";
+  const ai = await aiLib.identifyCar(body.images ?? body.image ?? body.dataUrl ?? "", { mode: loose ? "loose" : "card" });
   const r = ai.result;
   const rarity = rarityLib.loadRarity(DATA_DIR, SEED_PATH);
   const owned = resolvedUserId ? rarityLib.attachMatches(dbLib.listCars(db, resolvedUserId), rarity) : [];
-  const queryParts = [r.toyNumber, r.collectorNumber, r.year].filter(Boolean).map(String);
-  const textLines = [r.name, r.toyNumber, r.collectorNumber && r.year ? `${r.collectorNumber} ${r.year}` : r.collectorNumber, r.year]
+  // Loose car: the year read from the base is the casting's copyright year, not the release year,
+  // so it is kept out of matching (it would hide every other release of the same casting).
+  const queryParts = (loose ? [r.toyNumber] : [r.toyNumber, r.collectorNumber, r.year]).filter(Boolean).map(String);
+  const textLines = (loose ? [r.name, r.toyNumber] : [r.name, r.toyNumber, r.collectorNumber && r.year ? `${r.collectorNumber} ${r.year}` : r.collectorNumber, r.year])
     .filter(Boolean).map(String);
   const lookup = scanLib.lookupScan({
     query: queryParts.join(" "),
@@ -349,7 +352,8 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
     ownedCars: owned,
     upcMaps: dbLib.listUpcMaps(db),
     ownedNameHint: r.name,
-    ownedNameYear: r.year,
+    ownedNameYear: loose ? null : r.year,
+    loose,
     catalog: catalogLib.loadCatalog(DATA_DIR),
   });
   // Keep rarity matches only when they agree with what the AI read; otherwise prefill straight from the AI.
@@ -358,10 +362,11 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
   const conflicts = best && (
     (r.toyNumber && best.toyNumber && norm(r.toyNumber) !== norm(best.toyNumber)) ||
     (r.collectorNumber && best.collectorNumber && norm(r.collectorNumber) !== norm(best.collectorNumber)) ||
-    (r.year && best.year && Number(r.year) !== Number(best.year))
+    (!loose && r.year && best.year && Number(r.year) !== Number(best.year))
   );
   // A database match only overrides the AI when it does not contradict the printed numbers/year the AI read.
-  const strong = Boolean(best && best.score >= 0.86 && !conflicts);
+  // Loose: only a toy-code hit (an exact key) is trusted on its own; a name match just lists the variants.
+  const strong = Boolean(best && best.score >= 0.86 && !conflicts && (!loose || /toy/i.test(best.matchReason || "")));
   const aiBadges = r.treasureHunt ? [r.treasureHunt] : [];
   const prefill = strong
     ? {
@@ -373,7 +378,7 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
         ...lookup.prefill,
         name: r.name,
         series: r.series,
-        year: r.year ?? "",
+        year: loose ? "" : (r.year ?? ""),
         color: r.color,
         toyNumber: r.toyNumber,
         collectorNumber: r.collectorNumber,
@@ -383,7 +388,7 @@ app.post("/api/scan/ai", asyncHandler(async (req, res) => {
   res.json({
     ...lookup,
     prefill,
-    ai: { model: ai.model, latencyMs: ai.latencyMs, photos: ai.images || 1, lowConfidence: r.confidence < 0.6, dbConfirmed: Boolean(strong), ...r },
+    ai: { model: ai.model, latencyMs: ai.latencyMs, photos: ai.images || 1, lowConfidence: r.confidence < 0.6, dbConfirmed: Boolean(strong), mode: loose ? "loose" : "card", castingYear: loose ? r.year : null, ...r },
   });
 }));
 
