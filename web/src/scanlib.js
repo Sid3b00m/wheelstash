@@ -96,15 +96,25 @@ const CAM_KEY = "hw-scan-camera";
 export const getSavedCamera = () => { try { return localStorage.getItem(CAM_KEY) || ""; } catch (_) { return ""; } };
 export const saveCamera = (id) => { try { id ? localStorage.setItem(CAM_KEY, id) : localStorage.removeItem(CAM_KEY); } catch (_) { /* private mode */ } };
 
-// Back cameras only (labels are empty until permission is granted, so call this after openCamera).
+// All cameras the browser exposes (labels are empty until permission is granted, so call after openCamera).
 export async function listCameras() {
   try {
     const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
-    const back = all.filter((d) => !/front|user|facetime/i.test(d.label));
-    return (back.length ? back : all).map((d, i) => ({ id: d.deviceId, label: (d.label || `Camera ${i + 1}`).replace(/^camera2?\s*/i, "Camera ").replace(/,?\s*facing (back|front)/i, "") }));
+    return all.map((d, i) => ({ id: d.deviceId, front: /front|user|facetime/i.test(d.label), label: (d.label || `Camera ${i + 1}`).replace(/^camera2?\s*/i, "Camera ").replace(/,?\s*facing\s*(back|front)/i, (m) => (/front/i.test(m) ? " (front)" : " (back)")) }));
   } catch (_) { return []; }
 }
 
+// Re-trigger autofocus (single shot, then back to continuous) and try a close focus distance if offered.
+export async function refocus(stream) {
+  const track = stream && stream.getVideoTracks()[0];
+  if (!track || !track.getCapabilities) return false;
+  const caps = track.getCapabilities(); const modes = caps.focusMode || [];
+  try {
+    if (modes.includes("single-shot")) { await track.applyConstraints({ advanced: [{ focusMode: "single-shot" }] }); await new Promise((r) => setTimeout(r, 900)); }
+    if (modes.includes("continuous")) await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+    return modes.length > 0;
+  } catch (_) { return false; }
+}
 // Ask for continuous autofocus and report zoom range when the phone allows it.
 export async function tuneTrack(stream) {
   const track = stream && stream.getVideoTracks()[0];

@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { Sheet, Badges } from "../ui.jsx";
 import { scanOpen, currentUserId, openCarSheet, toast } from "../state.js";
 import { badgeLabel } from "../util.js";
-import { ensureScanLibs, drawToCanvas, canvasToDataUrl, fileToScanDataUrl, detectBarcodes, recognizeText, openCamera, listCameras, tuneTrack, setZoom, getSavedCamera, saveCamera } from "../scanlib.js";
+import { ensureScanLibs, drawToCanvas, canvasToDataUrl, fileToScanDataUrl, detectBarcodes, recognizeText, openCamera, listCameras, tuneTrack, setZoom, refocus, getSavedCamera, saveCamera } from "../scanlib.js";
 
 const MAX_PHOTOS = 4;
 const LOOSE_STEPS = [
@@ -115,6 +115,12 @@ function ScanSheet() {
     stopCamera();
     await startCamera(id);
   }
+  async function pickZoom(v) {
+    setZoomState((z) => ({ ...z, value: v }));
+    await setZoom(streamRef.current, v);
+    refocus(streamRef.current);
+  }
+  async function onRefocus() { const ok = await refocus(streamRef.current); setStatus(ok ? "Refocusing…" : "This browser doesn't allow focus control. Try another lens, or use Take a photo."); }
   async function onZoom(e) {
     const v = Number(e.currentTarget.value);
     setZoomState((z) => ({ ...z, value: v }));
@@ -309,7 +315,7 @@ function ScanSheet() {
         {!live && !snap ? <p class="muted" style="padding:16px;text-align:center">Camera is off. Take or choose a photo below.</p> : null}
         {live ? <div class={`scan-guide${loose ? " loose" : ""}`} aria-hidden="true" /> : null}
       </div>
-      {live && (cams.length > 1 || zoom) ? (
+      {live ? (
         <div class="cam-ctl">
           {cams.length > 1 ? (
             <label class="cam-pick"><span>Lens</span>
@@ -319,10 +325,18 @@ function ScanSheet() {
             </label>
           ) : null}
           {zoom ? (
-            <label class="cam-zoom"><span>Zoom {Number(zoom.value).toFixed(1)}×</span>
+            <div class="cam-zoom">
+              <span>Lens / zoom {Number(zoom.value).toFixed(1)}×</span>
+              <div class="chips">
+                {[0.5, 1, 2, 3, 5, 10].filter((v) => v >= zoom.min - 0.01 && v <= zoom.max + 0.01).map((v) => (
+                  <button type="button" key={v} class={`chip${Math.abs(zoom.value - v) < 0.15 ? " on" : ""}`} onClick={() => pickZoom(v)}>{v}×</button>
+                ))}
+              </div>
               <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onInput={onZoom} aria-label="Zoom" />
-            </label>
+            </div>
           ) : null}
+          <button type="button" class="btn ghost sm" onClick={onRefocus}>Refocus</button>
+          <p class="hint" style="margin:0">{cams.length > 1 ? `${cams.length} cameras found.` : "This browser exposes one camera; use the zoom buttons to switch lenses."}</p>
         </div>
       ) : null}
       {photos.length ? (
