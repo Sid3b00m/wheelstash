@@ -299,7 +299,12 @@ function ScanSheet() {
   const cands = result?.candidates || [];
   return (
     <Sheet title="Scan a car" onClose={close} full
-      footer={<>
+      footer={result ? <>
+        <button type="button" class="btn" onClick={() => { setResult(null); setPhotos([]); setSnap(""); }}>Scan again</button>
+        <button type="button" class="btn primary" onClick={() => (owned.length ? pick({}) : cands.length ? pick({ candidate: cands[0], asNew: true }) : pick({ asNew: true }))}>
+          {owned.length ? "Add one more" : cands.length ? `Add ${cands[0].name || "top match"}` : "Add this car"}
+        </button>
+      </> : <>
         {ai.enabled ? <button type="button" class="btn primary" disabled={busy || (!live && !photos.length)} onClick={identify}>
           {busy ? "Working…" : loose && photos.length === 1 ? "Identify (add the base for best results)" : photos.length > 1 ? `Identify (${photos.length} photos)` : "Identify with AI"}
         </button> : <button type="button" class="btn primary" disabled={busy || !(live || hasImage)} onClick={scanFrame}>Read barcode / text</button>}
@@ -345,7 +350,8 @@ function ScanSheet() {
       </div>
 
       {result ? (
-        <div class="form-grid" aria-label="Matches">
+        <div class="form-grid" aria-label="Matches" ref={(el) => el && el.scrollIntoView({ block: "nearest" })}>
+          <p class="hint" style="margin:0"><strong>Identified.</strong> Tap the right match, or use the button below. Nothing is saved until you press Save on the next screen.</p>
           {owned.map((car) => (
             <button type="button" class="hit" key={`o${car.id}`} onClick={() => pick({})}>
               <strong>{car.name}</strong>
@@ -357,6 +363,7 @@ function ScanSheet() {
             <button type="button" class="hit" key={`c${i}`} onClick={() => pick({ candidate: c, asNew: true })}>
               <strong>{c.name || "Match"}{c.variant ? ` (${c.variant})` : ""}</strong>
               <span class="muted">{[c.year, c.color, c.series, c.toyNumber].filter(Boolean).join(" · ")} <Badges list={c.rarityBadges} /></span>
+              <span class="hit-go">Tap to add →</span>
             </button>
           ))}
           {loose && cands.length ? (

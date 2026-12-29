@@ -54,7 +54,7 @@ function CarForm({ car, options }) {
       const payload = { ...f, imageUrl: img, ownImageUrl: img, userId: currentUserId.value };
       if (editing) await api(`/api/cars/${car.id}`, { method: "PUT", body: JSON.stringify(payload) });
       else await api("/api/cars", { method: "POST", body: JSON.stringify(payload) });
-      toast(editing ? "Saved" : "Added to your collection", "ok");
+      toast(editing ? "✓ Saved" : `✓ Added ${f.name || "car"} to your collection`, "ok");
       close();
       await Promise.all([loadCars(), loadHunt()]);
     } catch (x) { setErr(x.message); setBusy(false); }

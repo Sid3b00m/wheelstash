@@ -257,3 +257,5 @@ main { flex: 1; padding: 12px 12px calc(var(--tabbar-h) + var(--safe-b) + 150px)
 .cam-ctl select { min-height: 44px; max-width: 46%; font-size: 16px; padding: 0 10px; border-radius: 22px; border: 0; background: rgba(0,0,0,.55); color: #fff; }
 .zbtn { min-width: 48px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: rgba(0,0,0,.55); color: #fff; font: inherit; font-weight: 600; }
 .zbtn.on { background: var(--accent); color: var(--accent-ink); }
+.hit-go { color: var(--accent); font-weight: 600; font-size: .85rem; }
+.toast.ok { font-weight: 600; font-size: 1rem; background: var(--ok); color: #04210f; border-color: var(--ok); }

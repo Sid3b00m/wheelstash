@@ -41,7 +41,7 @@ let toastTimer;
 export function toast(text, kind = "info") {
   toastMsg.value = { text, kind, id: Date.now() };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastMsg.value = null; }, kind === "error" ? 6000 : 2800);
+  toastTimer = setTimeout(() => { toastMsg.value = null; }, kind === "error" ? 6000 : kind === "ok" ? 4500 : 2800);
 }
 
 export function askConfirm({ title, message, confirmLabel = "Confirm", danger = false }) {
