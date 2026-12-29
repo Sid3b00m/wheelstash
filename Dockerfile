@@ -1,3 +1,12 @@
+# --- build the mobile-first web app (Preact + Vite PWA) ---
+FROM node:22-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+# --- runtime ---
 FROM node:22-bookworm-slim
 
 RUN apt-get update \
@@ -14,6 +23,7 @@ COPY lib ./lib
 COPY tools ./tools
 COPY seed ./seed
 COPY public ./public
+COPY --from=web /web/dist ./public
 COPY storage/.gitkeep ./storage/.gitkeep
 
 ENV NODE_ENV=production

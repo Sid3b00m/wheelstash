@@ -1,4 +1,5 @@
-node_modules
+**/node_modules
+web/dist
 storage/*
 !storage/.gitkeep
 .git
@@ -8,4 +9,3 @@ storage/*
 .DS_Store
 .env
 .env.*
-

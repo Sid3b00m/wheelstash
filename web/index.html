@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1722" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Wheelstash" />
+  <title>Wheelstash</title>
+  <link rel="icon" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <script>
+    (function () {
+      var t = localStorage.getItem("hw-tracker-theme") ||
+        (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = t === "light" ? "#f4f6f9" : "#0f1722";
+    })();
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <noscript>Wheelstash needs JavaScript. The classic page is at <a href="/legacy/">/legacy/</a>.</noscript>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>
